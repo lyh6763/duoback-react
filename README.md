@@ -33,7 +33,7 @@
 - React 19
 - Vite 8
 - React Router 7
-- CSS Modules 없이 페이지/기능별 CSS 분리
+- CSS Modules 없이 페이지/기능별 CSS 분리, 캐스케이드 계층(`@layer`)으로 우선순위 정리
 - ESLint
 
 ## 폴더 구조
@@ -50,6 +50,23 @@ tests/               node:test 기반 데이터·탐색 테스트
 scripts/build.mjs    비ASCII 경로 빌드 우회 스크립트
 docs/                점검·개선 기록, 가격 출처 스냅숏
 ```
+
+## CSS 계층
+
+`src/main.jsx`가 맨 먼저 불러오는 `src/styles/reset.css` 맨 위에서 계층 순서 `@layer reset, tokens, base, components, utilities`를 정합니다(2026-11-30). 뒤 계층은 선택자 우선순위와 상관없이 앞 계층을 이깁니다.
+
+| 계층 | 들어 있는 것 |
+| --- | --- |
+| reset | `reset.css` 전체(브라우저 기본값 초기화, 움직임 줄이기) |
+| tokens | `common.css`의 `:root` 디자인 토큰 |
+| base | `common.css`의 `body`·`html`·`h1`~`h4`·`p` 기본값 |
+| components | `common.css`의 나머지와 다른 스타일 파일 10개 전체. `main.jsx`가 불러오는 순서대로 겹칩니다 |
+| utilities | `common.css`의 보조 클래스(`.is-hidden`·`.is-visible`·`.text-*`·`.visually-hidden`) |
+
+- 선언은 그대로 두고 위치와 들여쓰기만 바꿨습니다. 넣기 전에 우선순위가 뒤집힐 수 있는 규칙이 없는지 확인했습니다: 우선순위 0인 선택자, `reset.css`의 `button:focus { outline: none }`보다 약한 포커스 규칙, `:root` 밖의 토큰 재정의, 다른 계층에 흩어진 같은 이름의 `@keyframes`.
+- 빌드 결과(`dist/assets/*.css`)에서는 압축 도구가 같은 이름의 계층 블록을 하나로 합치고, 계층이 처음 나오는 순서가 선언과 같아 순서 선언 줄을 뺍니다. 우선순위는 같습니다.
+- `src/App.css`·`src/index.css`는 어디서도 불러오지 않는 파일이라 계층에 넣지 않았습니다.
+- `@layer`를 모르는 브라우저(Chrome 99·Firefox 97·Safari 15.4 이전)에서는 계층 안 스타일이 적용되지 않아 HTML 기본 모양으로 보입니다.
 
 ## 실행 방법
 
@@ -73,6 +90,15 @@ npm test
 ```
 
 ## 검증 메모
+
+2026-11-30, `refactor/css-layers`에서 CSS 계층을 넣은 뒤 확인한 결과:
+
+- `npm run lint`: 경고 0, `npm test`: 14개 통과, `npm run build`: 통과(JS 번들 내용은 전후 같음)
+- 바꾸기 전·후 빌드를 띄워 같은 스크립트로 비교했습니다. 기준을 두 번 찍어 재현성을 먼저 확인했고, 외부 글꼴(Google Fonts)은 전후 모두 막았습니다.
+  - 8개 화면(홈·제품·상세·비교·선택 가이드·구매 전 확인·빈/채운 장바구니) × 1920·1440·768·375px 전체 캡처와 상태 화면(본문 바로가기·가로 메뉴·모바일 메뉴·버튼·검색·카드 hover·사양 탭) 55장
+  - 1440·375px의 모든 요소와 `::before`·`::after` 계산값 21건(페이지 16, 상태 5)
+  - Tab 포커스 순서와 포커스된 요소의 계산값 16건
+- 계산값과 Tab 포커스는 모두 같았습니다. 캡처는 52/55장이 같았고, 나머지 3장은 바꾸기 전 판끼리도 흔들리는 장면이었습니다. 검색창 1장은 기준 두 벌끼리도 같은 입력칸 줄이 달랐고, 카드 hover 2장은 전환을 끄고 전후 빌드에서 세 번씩 다시 찍어 모두 같았습니다. 콘솔 오류·실패한 자산 요청은 없었습니다.
 
 2026-11-10, `fix/trust-cleanup` 보존 후 `fix/keyboard-overflow`에서 확인한 결과:
 
